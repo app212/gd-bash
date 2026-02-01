@@ -1,3 +1,25 @@
 #!/usr/bin/env bash
 
-echo "test"
+SOURCE_DIR="$1"
+BACKUP_DIR="$2"
+
+if [[ -z "$SOURCE_DIR" ]] || [[ -z "$BACKUP_DIR" ]]; then
+  echo "Error: Dirs must be specified"
+  exit 1
+fi
+
+if [[ ! -d "$SOURCE_DIR" ]]; then
+  echo "Error: Source dir doesn't exist or is not a directory"
+  exit 1
+fi
+
+TIMESTAMP="$(date +"%Y%m%d_%H%M")"
+ARCHIVE_NAME="$(basename $SOURCE_DIR)_$TIMESTAMP.tar.gz"
+echo $SOURCE_DIR
+echo $BACKUP_DIR
+echo $ARCHIVE_NAME
+
+mkdir -p "$BACKUP_DIR"
+
+tar -czf "$BACKUP_DIR/$ARCHIVE_NAME" -C "$(dirname $SOURCE_DIR)" "$(basename $SOURCE_DIR)"
+
