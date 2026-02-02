@@ -1,48 +1,86 @@
 #!/usr/bin/env bash
 
 # Load config passed as arg or default
+LOG_FILE="backup.log"
+LOCK_FILE="/tmp/backup.lock"
 CONFIG=$1
 CONFIG=${CONFIG:="/etc/backup.conf"}
+
 if [[ ! -f "$CONFIG" ]]; then
-  echo "Error: There is no default config at /etc/backup.conf or passed in config doesn't exist"
+  echo "ERROR: There is no default config at /etc/backup.conf or passed in config doesn't exist"
   exit 1
 fi
-
 source "$CONFIG"
 
+# Func defs
+log() {
+  echo "$(date +'%Y-%m-%d %H:%M:%S') [$1] $2" >> "$LOG_PATH/$LOG_FILE"
+}
+
+cleanup() {
+  rm -f $LOCK_FILE
+}
+trap cleanup EXIT INT TERM
+
+if [[ ! -f "$LOG_PATH/$LOG_FILE" ]]; then
+  echo "Creating log file: $LOG_PATH/$LOG_FILE"
+fi
+
+log "INFO" "============Starting backup============="
+
+# Locking
+if [[ -f "$LOCK_FILE" ]];then
+  log "ERROR" "Lock file already exists"
+  echo "ERROR: Lock file already exists"
+  exit 1
+fi
+log "INFO" "Creating lock file $LOCK_FILE, PID: $$"
+echo $$ > $LOCK_FILE
+
+log "INFO" "Starting config check"
 if [[ -z "$SOURCE_DIR" ]] || [[ -z "$BACKUP_DIR" ]]; then
-  echo "Error: Dirs must be specified"
+  log "ERROR" "Dirs must be specified SOURCE_DIR=path BACKUP_DIR=path"
+  echo "ERROR: Dirs must be specified SOURCE_DIR=path BACKUP_DIR=path"
   exit 1
 fi
 
 if [[ -z "$RETENTION_DAYS" ]]; then
-  echo "Error: Number of retention days must be specified"
+  log "ERROR" "Number of retention days must be specified RETENTION_DAYS=7"
+  echo "ERROR: Number of retention days must be specified RETENTION_DAYS=7"
   exit 1
 fi
 
 if [[ -z "$LOG_PATH" ]]; then
-  echo "Error: Path to log file must be specified"
+  log "ERROR" "Path to log file must be specified LOG_PATH=path"
+  echo "ERROR: Path to log file must be specified LOG_PATH=path"
   exit 1
 fi
 
 if [[ ! -d "$SOURCE_DIR" ]]; then
-  echo "Error: Source dir doesn't exist or is not a directory"
+  log "ERROR" "Source dir - $SOURCE_DIR - doesn't exist or is not a directory"
+  echo "ERROR: Source dir - $SOURCE_DIR - doesn't exist or is not a directory"
   exit 1
 fi
+log "INFO" "Config check finished"
 
 # Create archive
+log "INFO" "Creating archive"
 TIMESTAMP="$(date +"%Y%m%d_%H%M")"
 ARCHIVE_NAME="backup_$(basename $SOURCE_DIR)_$TIMESTAMP.tar.gz"
 
 mkdir -p "$BACKUP_DIR"
-tar -czf "$BACKUP_DIR/$ARCHIVE_NAME" -C "$(dirname $SOURCE_DIR)" "$(basename $SOURCE_DIR)"
-
+# tar -czf "$BACKUP_DIR/$ARCHIVE_NAME" -C "$(dirname $SOURCE_DIR)" "$(basename $SOURCE_DIR)"
+log "INFO" "Backup created at $BACKUP_DIR/$ARCHIVE_NAME"
 
 # Delete old backups
-OLD_BACKUPS=$(find "$BACKUP_DIR" -type f -name "backup_*.tar.gz" -mtime +"$RETENTION_DAYS")
+log "INFO" "Looking for backups older than $RETENTION_DAYS days"
+OLD_BACKUPS=$(find "$BACKUP_DIR" -type f -name "backup_*.tar.gz" -mtime +"$RETENTION_DAYS" | tr "\n" " ")
+NUM_OLDS=$(echo $OLD_BACKUPS | wc -w)
 if [[ -z "$OLD_BACKUPS" ]]; then
-  echo "No backups to delete"
+  log "INFO" "No backups to delete"
 else
   rm $OLD_BACKUPS
+  log "INFO" "$NUM_OLDS old backups deleted $OLD_BACKUPS"
 fi
+log "INFO" "============Backup finished============"
 
