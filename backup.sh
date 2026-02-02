@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 # Load config passed as arg or default
+STATUS="FAILURE"
 LOG_FILE="backup.log"
 LOCK_FILE="/tmp/backup.lock"
 CONFIG=$1
@@ -17,16 +18,32 @@ log() {
   echo "$(date +'%Y-%m-%d %H:%M:%S') [$1] $2" >> "$LOG_PATH/$LOG_FILE"
 }
 
+send_mail() {
+  local body=""
+  local subject="Backup $STATUS"
+  if [[ "$STATUS" == "SUCCESS" ]]; then
+    body="Backup finished successfully."
+  else
+    body="Backup failed. Check logs"
+  fi
+  echo "$body" | mail -s "$subject" "$MAIL_TO"
+  log "INFO" "Mail sent to $MAIL_TO"
+}
+
 cleanup() {
   rm -f $LOCK_FILE
+  send_mail
+  log "INFO" "============Backup finished============"
 }
+
+
 trap cleanup EXIT INT TERM
 
 if [[ ! -f "$LOG_PATH/$LOG_FILE" ]]; then
   echo "Creating log file: $LOG_PATH/$LOG_FILE"
 fi
 
-log "INFO" "============Starting backup============="
+log "INFO" "============Starting backup============"
 
 # Locking
 if [[ -f "$LOCK_FILE" ]];then
@@ -61,15 +78,21 @@ if [[ ! -d "$SOURCE_DIR" ]]; then
   echo "ERROR: Source dir - $SOURCE_DIR - doesn't exist or is not a directory"
   exit 1
 fi
+
+if [[ -z "$MAIL_TO" ]]; then
+  log "ERROR" "Email address must be specified"
+  echo "ERROR: Email address must be specified"
+  exit 1
+fi
 log "INFO" "Config check finished"
 
 # Create archive
 log "INFO" "Creating archive"
-TIMESTAMP="$(date +"%Y%m%d_%H%M")"
+TIMESTAMP="$(date +"%Y%m%d_%H%M%S")"
 ARCHIVE_NAME="backup_$(basename $SOURCE_DIR)_$TIMESTAMP.tar.gz"
 
 mkdir -p "$BACKUP_DIR"
-# tar -czf "$BACKUP_DIR/$ARCHIVE_NAME" -C "$(dirname $SOURCE_DIR)" "$(basename $SOURCE_DIR)"
+tar -czf "$BACKUP_DIR/$ARCHIVE_NAME" -C "$(dirname $SOURCE_DIR)" "$(basename $SOURCE_DIR)"
 log "INFO" "Backup created at $BACKUP_DIR/$ARCHIVE_NAME"
 
 # Delete old backups
@@ -82,5 +105,8 @@ else
   rm $OLD_BACKUPS
   log "INFO" "$NUM_OLDS old backups deleted $OLD_BACKUPS"
 fi
-log "INFO" "============Backup finished============"
+
+STATUS="SUCCESS"
+
+exit 0
 
