@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Backup Script
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/backup.sh
+User=root
+
+[Install]
+WantedBy=multi-user.target
